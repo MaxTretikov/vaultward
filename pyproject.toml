@@ -1,0 +1,30 @@
+[project]
+name = "vaultward"
+version = "0.1.0"
+description = "Scientific paper vaultward — downloads, summarizes, and catalogs ML/bio/med papers"
+authors = [
+    { name = "Max Tretikov", email = "max@tretikov.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "click",
+    "httpx",
+    "beautifulsoup4",
+    "marker-pdf",
+    "python-dateutil",
+]
+
+[project.optional-dependencies]
+local = [
+    "huggingface-hub",
+    "mlx-lm; sys_platform == 'darwin' and platform_machine == 'arm64'",
+    "torch",
+    "transformers",
+]
+
+[project.scripts]
+vaultward = "vaultward.cli:main"
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
