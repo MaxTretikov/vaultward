@@ -7,9 +7,11 @@ import re
 import shutil
 import subprocess
 import sys
+from importlib import resources
 from pathlib import Path
 
-DEFAULT_PROMPT_FILE = Path(__file__).resolve().parent.parent / "prompts" / "core.md"
+BUILTIN_PROMPTS_PACKAGE = "vaultward.prompts"
+DEFAULT_PROMPT_NAME = "core"
 
 _project_root = Path(__file__).resolve().parent.parent
 MODELS_DIR = _project_root / ".models"
@@ -21,10 +23,46 @@ TORCH_MODEL_REPO = "Qwen/Qwen3-0.6B"
 TORCH_MODEL_DIR = "Qwen3-0.6B"
 
 
-def _load_prompts(prompt_file: Path | None = None) -> tuple[str, str]:
+def _bundled_prompt_names() -> list[str]:
+    prompts = resources.files(BUILTIN_PROMPTS_PACKAGE)
+    return sorted(
+        path.stem for path in prompts.iterdir() if path.is_file() and path.suffix == ".md"
+    )
+
+
+def _read_bundled_prompt(name: str) -> str:
+    prompt_name = Path(name).name
+    if not prompt_name.endswith(".md"):
+        prompt_name = f"{prompt_name}.md"
+
+    prompt_path = resources.files(BUILTIN_PROMPTS_PACKAGE).joinpath(prompt_name)
+    if not prompt_path.is_file():
+        available = ", ".join(_bundled_prompt_names())
+        raise FileNotFoundError(
+            f"Built-in prompt '{name}' was not found. Available prompts: {available}."
+        )
+    return prompt_path.read_text(encoding="utf-8")
+
+
+def _read_prompt_text(prompt_file: str | Path | None = None) -> str:
+    if prompt_file is None:
+        return _read_bundled_prompt(DEFAULT_PROMPT_NAME)
+
+    candidate = Path(prompt_file).expanduser()
+    if candidate.is_file():
+        return candidate.read_text(encoding="utf-8")
+
+    try:
+        return _read_bundled_prompt(str(prompt_file))
+    except FileNotFoundError as exc:
+        raise FileNotFoundError(
+            f"Prompt '{prompt_file}' was not found as a file path or bundled prompt name."
+        ) from exc
+
+
+def _load_prompts(prompt_file: str | Path | None = None) -> tuple[str, str]:
     """Load system and user prompts from a prompt markdown file."""
-    path = prompt_file or DEFAULT_PROMPT_FILE
-    text = path.read_text()
+    text = _read_prompt_text(prompt_file)
     parts = re.split(r"^#\s+", text, flags=re.MULTILINE)
     system_prompt = ""
     user_prompt = ""
@@ -271,7 +309,7 @@ def _summarize_torch(system_prompt: str, user_prompt: str) -> str:
 # Public API
 # ---------------------------------------------------------------------------
 
-def summarize(text: str, *, prompt_file: Path | None = None) -> str:
+def summarize(text: str, *, prompt_file: str | Path | None = None) -> str:
     """Summarize paper text using the best available backend."""
     backend = _pick_backend()
     system_prompt, user_prompt_template = _load_prompts(prompt_file)

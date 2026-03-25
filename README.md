@@ -31,7 +31,7 @@ vaultward add https://arxiv.org/abs/2510.04871 --summarize
 Use a custom prompt for summarization:
 
 ```bash
-vaultward add https://arxiv.org/abs/2510.04871 --summarize --prompt prompts/bioml.md
+vaultward add https://arxiv.org/abs/2510.04871 --summarize --prompt bioml
 ```
 
 Batch-print abstracts:

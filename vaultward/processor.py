@@ -8,9 +8,6 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import httpx
-import torch
-from marker.config.parser import ConfigParser
-from marker.converters.pdf import PdfConverter
 
 from vaultward.scraper import HEADERS, PaperMetadata, scrape_paper
 
@@ -19,7 +16,7 @@ def process_paper(
     url: str,
     output_dir: Path | None = None,
     do_summarize: bool = False,
-    prompt_file: Path | None = None,
+    prompt_file: str | Path | None = None,
 ) -> Path:
     """Full pipeline: scrape → (optionally) download PDF → summarize → write."""
     if output_dir is None:
@@ -60,6 +57,51 @@ def process_paper(
     return filepath
 
 
+_converter = None
+
+
+def _get_converter():
+    """Lazily build and cache the PdfConverter (includes model downloads on first run)."""
+    global _converter
+    if _converter is not None:
+        return _converter
+
+    import torch
+    from marker.config.parser import ConfigParser
+    from marker.converters.pdf import PdfConverter
+    from marker.models import create_model_dict
+    from tqdm import tqdm
+
+    if torch.cuda.is_available():
+        device = "cuda"
+    elif torch.backends.mps.is_available():
+        device = "mps"
+    else:
+        device = "cpu"
+
+    steps = [
+        ("Loading marker models", lambda: create_model_dict(device=device)),
+        ("Building PDF converter", None),
+    ]
+
+    pbar = tqdm(total=len(steps), desc="Initializing PDF pipeline", unit="step")
+
+    pbar.set_postfix_str(steps[0][0])
+    artifact_dict = steps[0][1]()
+    pbar.update(1)
+
+    pbar.set_postfix_str(steps[1][0])
+    config_parser = ConfigParser({"output_format": "markdown", "device": device})
+    _converter = PdfConverter(
+        artifact_dict=artifact_dict,
+        config=config_parser.generate_config_dict(),
+    )
+    pbar.update(1)
+    pbar.close()
+
+    return _converter
+
+
 def _download_and_convert_pdf(pdf_url: str) -> str:
     """Download a PDF and convert it to markdown with TeX equations."""
     resp = httpx.get(pdf_url, headers=HEADERS, timeout=60, follow_redirects=True)
@@ -70,17 +112,7 @@ def _download_and_convert_pdf(pdf_url: str) -> str:
         tmp_path = Path(tmp.name)
 
     try:
-        if torch.cuda.is_available():
-            device = "cuda"
-        elif torch.backends.mps.is_available():
-            device = "mps"
-        else:
-            device = "cpu"
-
-        config_parser = ConfigParser(
-            {"output_format": "markdown", "device": device}
-        )
-        converter = PdfConverter(config=config_parser.generate_config_dict())
+        converter = _get_converter()
         rendered = converter(str(tmp_path))
         md_text = rendered.markdown
     finally:

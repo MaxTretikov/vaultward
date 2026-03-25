@@ -44,11 +44,11 @@ def main():
     "-p",
     "--prompt",
     "prompt_file",
-    type=click.Path(path_type=Path, exists=True, dir_okay=False),
+    type=str,
     default=None,
-    help="Prompt file for LLM summarization (default: prompts/core.md).",
+    help="Prompt file path or bundled prompt name for LLM summarization (default: core).",
 )
-def add(link: str, output: Path | None, summarize: bool, prompt_file: Path | None):
+def add(link: str, output: Path | None, summarize: bool, prompt_file: str | None):
     """Add a source by URL."""
     try:
         process_paper(link, output_dir=output, do_summarize=summarize, prompt_file=prompt_file)

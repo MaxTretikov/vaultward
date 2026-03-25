@@ -12,6 +12,7 @@ dependencies = [
     "beautifulsoup4",
     "marker-pdf",
     "python-dateutil",
+    "tqdm",
 ]
 
 [project.optional-dependencies]
